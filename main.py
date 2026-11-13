@@ -137,7 +137,7 @@ def read_sensor():
         fail_counts += 1
         print("[ERROR] Read failed:", e)
         if fail_counts >= MAX_FAIL_COUNTS:
-            recent_stat["status":ERROR]
+            recent_stat["status"] = ERROR
         return
 
     fail_counts = 0
