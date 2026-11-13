@@ -1,0 +1,18 @@
+# MicroPython 스텁 (pip install --target typings 로 재설치 가능)
+typings/
+
+# Python 가상환경
+.venv/
+venv/
+
+# Python 캐시
+__pycache__/
+*.pyc
+
+# 비밀 정보 (v0.3 Wi-Fi / MQTT 계정) — 절대 커밋 금지
+secrets.py
+
+# OS / 에디터 잡파일
+.DS_Store
+Thumbs.db
+desktop.ini

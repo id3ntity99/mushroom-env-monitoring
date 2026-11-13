@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "author": "Mushroom Env Monitor v0.1",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": -4.76,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "dht1",
+      "top": -153.3,
+      "left": 234.6,
+      "attrs": { "temperature": "19", "humidity": "88" }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled1",
+      "top": 60,
+      "left": 230,
+      "attrs": { "i2cAddress": "0x3c" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledOk",
+      "top": 73.2,
+      "left": -188.2,
+      "attrs": { "color": "green" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledWarn",
+      "top": 130.8,
+      "left": -149.8,
+      "attrs": { "color": "red" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 254.4,
+      "left": -202.15,
+      "rotate": 90,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": 225.6,
+      "left": -163.75,
+      "rotate": 90,
+      "attrs": { "value": "220" }
+    }
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []],
+    ["esp:RX", "$serialMonitor:TX", "", []],
+    ["dht1:VCC", "esp:3V3", "red", []],
+    ["dht1:GND", "esp:GND.2", "black", ["v57.6", "h-86.4", "h-96"]],
+    ["dht1:SDA", "esp:4", "green", ["v19.5", "h-90.9", "v134.4"]],
+    ["oled1:VCC", "esp:3V3", "red", ["h0.78", "v-37.66", "h-278.55"]],
+    ["oled1:GND", "esp:GND.2", "black", ["v-28.06", "h-172.17"]],
+    ["oled1:SDA", "esp:21", "blue", ["h0.7", "v10.34", "h-201.6"]],
+    ["oled1:SCL", "esp:22", "orange", ["v-18.46", "h-191.07"]],
+    ["esp:26", "ledOk:A", "green", ["h-76.65", "v19.2"]],
+    ["ledOk:C", "r1:1", "black", ["h0.4", "v101.6"]],
+    ["r1:2", "esp:GND.1", "black", []],
+    ["esp:27", "ledWarn:A", "orange", ["h-67.05", "v48"]],
+    ["ledWarn:C", "r2:1", "black", []],
+    ["r2:2", "esp:GND.1", "black", ["h96", "v-106.8"]]
+  ],
+  "dependencies": {}
+}
