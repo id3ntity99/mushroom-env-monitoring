@@ -11,6 +11,12 @@
       "attrs": {}
     },
     {
+      "type": "wokwi-ky-040",
+      "id": "encoder1",
+      "top": -153.3,
+      "left": -200
+    },
+    {
       "type": "wokwi-dht22",
       "id": "dht1",
       "top": -153.3,
@@ -58,6 +64,11 @@
   "connections": [
     ["esp:TX", "$serialMonitor:RX", "", []],
     ["esp:RX", "$serialMonitor:TX", "", []],
+    ["encoder1:GND", "esp:GND.3", "black", ["h0"]],
+    ["encoder1:VCC", "esp:3V3", "red", ["h0"]],
+    ["encoder1:CLK", "esp:32", "orange", []],
+    ["encoder1:DT", "esp:33", "orange", []],
+    ["encoder1:SW", "esp:13", "orange", []],
     ["dht1:VCC", "esp:3V3", "red", []],
     ["dht1:GND", "esp:GND.2", "black", ["v57.6", "h-86.4", "h-96"]],
     ["dht1:SDA", "esp:4", "green", ["v19.5", "h-90.9", "v134.4"]],

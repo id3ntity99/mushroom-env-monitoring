@@ -3,11 +3,11 @@ Mushroom Environment Monitor v0.1 (MicroPython)
 ESP32 + DHT22 + SSD1306 OLED Display + 2 LEDs
 
 이후 확장 계획:
-    v0.2 버튼으로 생육 단계 프로파일 전환
     v0.3 Wi-Fi + MQTT로 JSON 발행
     v0.4 LED를 가습기/팬 출력으로 바꾸고 히스테리시스 제어
 """
 
+from rotary import RotaryHandler
 from machine import Pin, SoftI2C
 from micropython import const
 import dht
@@ -24,8 +24,13 @@ except ImportError:
 PIN_DHT = const(4)
 PIN_SDA = const(21)
 PIN_SCL = const(22)
+
 PIN_LED_GREEN = const(26)
 PIN_LED_RED = const(27)
+
+PIN_ROTARY_CLK = const(32)
+PIN_ROTARY_DT = const(33)
+PIN_ROTARY_SW = const(13)
 
 # ==== Cycles ====
 READ_INTERVAL_MS = const(2000)  # Minimal measurement interval, 2-sec
@@ -53,11 +58,11 @@ fail_counts = 0
 MAX_FAIL_COUNTS = 3
 
 # ====Initialize hardwares====
-sensor = dht.DHT22(Pin(PIN_DHT))
-led_g = Pin(PIN_LED_GREEN, Pin.OUT)
-led_r = Pin(PIN_LED_RED, Pin.OUT)
+sensor = dht.DHT22(Pin(PIN_DHT))  # Init DHT22 sensor
+led_g = Pin(PIN_LED_GREEN, Pin.OUT)  # Init green LED
+led_r = Pin(PIN_LED_RED, Pin.OUT)  # Init red LED
 
-display = None
+display = None  # Init ssd1306 dispalay
 if ssd1306:
     try:
         i2c = SoftI2C(sda=Pin(PIN_SDA), scl=Pin(PIN_SCL))
@@ -65,6 +70,11 @@ if ssd1306:
         print("\n[INFO] OLED init succeeded\n")
     except OSError:
         print("\n[INFO] OLED init failed\n")
+
+# Init rotary encoder. Pull-up resistors are included in the encoder
+rotary_clk = Pin(PIN_ROTARY_CLK, Pin.IN, Pin.PULL_UP)
+rotary_dt = Pin(PIN_ROTARY_DT, Pin.IN, Pin.PULL_UP)
+rotary_sw = Pin(PIN_ROTARY_SW, Pin.IN, Pin.PULL_UP)
 
 
 # ==== Functions ====
@@ -186,6 +196,10 @@ def update_led(now):
     return
 
 
+# ==== Define IRQ for rotary encoder ====
+rotary_handler = RotaryHandler(rotary_clk, rotary_dt)
+counter = rotary_handler.get_counter()
+
 # ==== Main loop ====
 # last_read = current ticks - 2-sec. This will trigger measurement immediately
 last_read = time.ticks_add(time.ticks_ms(), -READ_INTERVAL_MS)
@@ -196,6 +210,8 @@ while True:
         read_sensor()
         print_json()
         draw_display()
-
     update_led(now)
     time.sleep_ms(10)
+    if counter != rotary_handler.get_counter():
+        counter = rotary_handler.get_counter()
+        print(f"[DEBUG] Rotary encoder counter = {counter}")
