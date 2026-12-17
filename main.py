@@ -63,9 +63,11 @@ recent_stat = {
     "status": None,
 }
 ctx_control_mode = SensorDiagnoser.C_MODE_FAILSAFE
+ctx_gui_state = None
 
 # ==== Initialize Diagnoser ====
 diagnoser = SensorDiagnoser()
+
 
 # ====Initialize hardwares====
 sensor = dht.DHT22(Pin(PIN_DHT))  # Init DHT22 sensor
@@ -73,13 +75,21 @@ time.sleep(2)
 led_g = Pin(PIN_LED_GREEN, Pin.OUT)  # Init green LED
 led_r = Pin(PIN_LED_RED, Pin.OUT)  # Init red LED
 
+# Init rotary encoder. Pull-up resistors are included in the encoder
+rotary_clk = Pin(PIN_ROTARY_CLK, Pin.IN, Pin.PULL_UP)
+rotary_dt = Pin(PIN_ROTARY_DT, Pin.IN, Pin.PULL_UP)
+rotary_sw = Pin(PIN_ROTARY_SW, Pin.IN, Pin.PULL_UP)
+
+# ==== Define IRQ for rotary encoder ====
+rotary_handler = RotaryHandler(rotary_clk, rotary_dt)
+counter = rotary_handler.get_counter()
+
 
 def init_display():
     display = None  # Init ssd1306 dispalay
     if ssd1306:
         try:
             i2c = SoftI2C(sda=Pin(PIN_SDA), scl=Pin(PIN_SCL))
-
             display = ssd1306.SSD1306_I2C(128, 64, i2c, addr=0x3C)
         except Exception as e:
             print("\n[INFO] OLED init failed...\n")
@@ -87,11 +97,9 @@ def init_display():
 
 
 display = init_display()
-
-# Init rotary encoder. Pull-up resistors are included in the encoder
-rotary_clk = Pin(PIN_ROTARY_CLK, Pin.IN, Pin.PULL_UP)
-rotary_dt = Pin(PIN_ROTARY_DT, Pin.IN, Pin.PULL_UP)
-rotary_sw = Pin(PIN_ROTARY_SW, Pin.IN, Pin.PULL_UP)
+# === Define logo printer ====
+logo_printer = LogoPrinter(display)
+logo_printer.print_logo()
 
 
 # ==== Functions ====
@@ -191,15 +199,6 @@ def update_led(now):
         led_r.value(status == WARN)
     return
 
-
-# ==== Define IRQ for rotary encoder ====
-rotary_handler = RotaryHandler(rotary_clk, rotary_dt)
-counter = rotary_handler.get_counter()
-
-# === Define logo printer ====
-logo_printer = LogoPrinter(display)
-logo_printer.print_logo()
-time.sleep(2)
 
 # ==== Main loop ====
 # last_read = current ticks - 2-sec. This will trigger measurement immediately
