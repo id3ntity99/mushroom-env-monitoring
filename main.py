@@ -8,6 +8,9 @@ ESP32 + DHT22 + SSD1306 OLED Display + 2 LEDs
 """
 
 from rotary import RotaryHandler
+from logo import LogoPrinter
+from diagnostics import SensorDiagnoser
+
 from machine import Pin, SoftI2C
 from micropython import const
 import dht
@@ -53,23 +56,37 @@ OPT_ENV = {  # Optimal environment conditoin for fruiting
 
 # ==== Status ====
 OK, WARN, ERROR = "OK", "WARN", "ERROR"
-recent_stat = {"t": None, "rh": None, "dp": None, "status": ERROR}
-fail_counts = 0
-MAX_FAIL_COUNTS = 3
+recent_stat = {
+    "t": None,
+    "rh": None,
+    "dp": None,
+    "status": None,
+}
+ctx_control_mode = SensorDiagnoser.C_MODE_FAILSAFE
+
+# ==== Initialize Diagnoser ====
+diagnoser = SensorDiagnoser()
 
 # ====Initialize hardwares====
 sensor = dht.DHT22(Pin(PIN_DHT))  # Init DHT22 sensor
+time.sleep(2)
 led_g = Pin(PIN_LED_GREEN, Pin.OUT)  # Init green LED
 led_r = Pin(PIN_LED_RED, Pin.OUT)  # Init red LED
 
-display = None  # Init ssd1306 dispalay
-if ssd1306:
-    try:
-        i2c = SoftI2C(sda=Pin(PIN_SDA), scl=Pin(PIN_SCL))
-        display = ssd1306.SSD1306_I2C(128, 64, i2c, addr=0x3C)
-        print("\n[INFO] OLED init succeeded\n")
-    except OSError:
-        print("\n[INFO] OLED init failed\n")
+
+def init_display():
+    display = None  # Init ssd1306 dispalay
+    if ssd1306:
+        try:
+            i2c = SoftI2C(sda=Pin(PIN_SDA), scl=Pin(PIN_SCL))
+
+            display = ssd1306.SSD1306_I2C(128, 64, i2c, addr=0x3C)
+        except Exception as e:
+            print("\n[INFO] OLED init failed...\n")
+    return display
+
+
+display = init_display()
 
 # Init rotary encoder. Pull-up resistors are included in the encoder
 rotary_clk = Pin(PIN_ROTARY_CLK, Pin.IN, Pin.PULL_UP)
@@ -78,21 +95,6 @@ rotary_sw = Pin(PIN_ROTARY_SW, Pin.IN, Pin.PULL_UP)
 
 
 # ==== Functions ====
-def is_valid(t, rh):
-    """
-    Check if both temperature and relative humidity that were just measured are having valid values.
-    That is, this function checks whether both values are in the valid range.
-
-    Args:
-        t: Air temperature that just has been measured by sensor.
-        rh: Relative humidity that just has been measured by sensor.
-
-    Return:
-        True if both t and rh are valid, False on the other hand.
-    """
-    return -40 < t < 80 and 0 < rh <= 100
-
-
 def calculate_dew_point(t, rh):
     """
     Calculates dew point from the temperature and relative humidity that are measured by the DHT22 sensor.
@@ -108,7 +110,7 @@ def calculate_dew_point(t, rh):
         Dew point temperature in Celcius.
     """
     a, b = 17.625, 243.04
-    gamma = (a * t) / (b + rh) + math.log(rh / 100)
+    gamma = (a * t) / (b + t) + math.log(rh / 100)
     return (b * gamma) / (a - gamma)
 
 
@@ -133,24 +135,20 @@ def read_sensor():
     Read from DHT22 sensor to acquire temperature, relative-humidity from the current environment.
     This function updates recent_stat.
     """
-    global fail_counts
+    global ctx_control_mode
     try:
         sensor.measure()
         t = sensor.temperature()
         rh = sensor.humidity()
-
-        if not is_valid(t, rh):
-            raise ValueError(
-                f"[ERROR] Out of range: Temperautre={t}, Relative Humidity={rh}"
-            )
-    except (OSError, ValueError) as e:
-        fail_counts += 1
-        print("[ERROR] Read failed:", e)
-        if fail_counts >= MAX_FAIL_COUNTS:
+        ctx_control_mode = diagnoser.diagnose_read(t, rh)
+    except OSError as e:
+        print(f"[ERROR] [Sensor] Read failed: {e}.")
+        ctx_control_mode = diagnoser.diagnose_read_failure()
+        fail_count = diagnoser.get_read_fail_count()
+        if fail_count >= diagnoser.MAX_READ_FAIL_COUNT:
             recent_stat["status"] = ERROR
         return
 
-    fail_counts = 0
     recent_stat["t"] = t
     recent_stat["rh"] = rh
     recent_stat["dp"] = calculate_dew_point(t, rh)
@@ -170,8 +168,6 @@ def print_json():
 
 
 def draw_display():
-    if display is None:
-        return
     display.fill(0)
     display.text("{}: [{}]".format(OPT_ENV["name"], recent_stat["status"]), 0, 0)
     display.text("Temp: {:.1f} C".format(recent_stat["t"]), 0, 16)
@@ -199,6 +195,11 @@ def update_led(now):
 # ==== Define IRQ for rotary encoder ====
 rotary_handler = RotaryHandler(rotary_clk, rotary_dt)
 counter = rotary_handler.get_counter()
+
+# === Define logo printer ====
+logo_printer = LogoPrinter(display)
+logo_printer.print_logo()
+time.sleep(2)
 
 # ==== Main loop ====
 # last_read = current ticks - 2-sec. This will trigger measurement immediately
