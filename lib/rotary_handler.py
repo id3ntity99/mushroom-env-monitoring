@@ -30,21 +30,16 @@ class RotaryHandler:
     def __init__(self, clk, dt):
         self._clk = clk
         self._dt = dt
-        self._state = self.R_SYNC_POINT
-        self._event = None
-        self._counter = 0
+        self._state: int = self.R_SYNC_POINT
+        self._event: int = None
         clk.irq(trigger=Pin.IRQ_FALLING | Pin.IRQ_RISING, handler=self.process_rotate)
         dt.irq(trigger=Pin.IRQ_FALLING | Pin.IRQ_RISING, handler=self.process_rotate)
 
-    def process_rotate(self, pin):
+    def process_rotate(self, pin) -> int:
         pinstate = (self._clk.value() << 1) | self._dt.value()
         self._state = self._state_table[self._state & self.STATE_MASK][pinstate]
         self._event = self._state & self.DIR_MASK
-
-        if self._event == self.DIR_CW:
-            self._counter += 1
-        elif self._event == self.DIR_CCW:
-            self._counter -= 1
+        return self._event
 
     def get_counter(self):
         return self._counter
