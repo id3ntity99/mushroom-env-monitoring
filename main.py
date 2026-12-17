@@ -9,7 +9,7 @@ ESP32 + DHT22 + SSD1306 OLED Display + 2 LEDs
 
 from rotary import RotaryHandler
 from logo import LogoPrinter
-from diagnostics import SensorDiagnoser
+from diagnostics import SensorDiagnoser, C_MODE_FAILSAFE, C_MODE_DEGRADED
 
 from machine import Pin, SoftI2C
 from micropython import const
@@ -62,7 +62,7 @@ recent_stat = {
     "dp": None,
     "status": None,
 }
-ctx_control_mode = SensorDiagnoser.C_MODE_FAILSAFE
+ctx_control_mode = C_MODE_FAILSAFE
 ctx_gui_state = None
 
 # ==== Initialize Diagnoser ====
@@ -92,14 +92,12 @@ def init_display():
             i2c = SoftI2C(sda=Pin(PIN_SDA), scl=Pin(PIN_SCL))
             display = ssd1306.SSD1306_I2C(128, 64, i2c, addr=0x3C)
         except Exception as e:
+            ctx_control_mode = C_MODE_DEGRADED
             print("\n[INFO] OLED init failed...\n")
     return display
 
 
 display = init_display()
-# === Define logo printer ====
-logo_printer = LogoPrinter(display)
-logo_printer.print_logo()
 
 
 # ==== Functions ====

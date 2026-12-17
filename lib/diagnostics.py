@@ -1,7 +1,9 @@
+C_MODE_NORMAL = 0x1  # == b0001
+C_MODE_DEGRADED = 0x2  # == b0010
+C_MODE_FAILSAFE = 0x4  # == b0100
+
+
 class SensorDiagnoser:
-    C_MODE_NORMAL = 0x1  # == b0001
-    C_MODE_DEGRADED = 0x2  # == b0010
-    C_MODE_FAILSAFE = 0x4  # == b0100
 
     VALID_MEASUREMENT_COUNT = 3
     MAX_READ_FAIL_COUNT = 3
@@ -57,14 +59,14 @@ class SensorDiagnoser:
 
         """
         if self._error_flag == False:
-            return self.C_MODE_NORMAL
+            return C_MODE_NORMAL
 
         self._valid_value_count += 1
         if self._valid_value_count == self.VALID_MEASUREMENT_COUNT:
             self._enter_normal_mode()
-            return self.C_MODE_NORMAL
+            return C_MODE_NORMAL
         else:
-            return self.C_MODE_FAILSAFE
+            return C_MODE_FAILSAFE
 
     def get_read_fail_count(self):
         return self._read_fail_count
@@ -88,12 +90,12 @@ class SensorDiagnoser:
             self._set_error_flag(True)
             # Init to 0 for the case when read fail occurs in the middle of recovery.
             self._valid_value_count = 0
-            return self.C_MODE_FAILSAFE
+            return C_MODE_FAILSAFE
         else:
             if self._error_flag:
-                return self.C_MODE_FAILSAFE
+                return C_MODE_FAILSAFE
             else:
-                return self.C_MODE_NORMAL
+                return C_MODE_NORMAL
 
     def diagnose_read(self, t, rh):
         """
@@ -112,7 +114,7 @@ class SensorDiagnoser:
             self._valid_value_count = 0
             self._is_last_value_valid = False
             self._set_error_flag(True)
-            return self.C_MODE_FAILSAFE
+            return C_MODE_FAILSAFE
 
         self._is_last_value_valid = True
 
