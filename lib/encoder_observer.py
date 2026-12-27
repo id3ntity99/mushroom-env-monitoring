@@ -2,7 +2,12 @@ from micropython import const
 from machine import Pin
 
 
-class RotaryHandler:
+class Subscriber:
+    def consume(event: int):
+        pass
+
+
+class RotaryEncoderObserver:
     R_CW_BEGIN = const(0x1)
     R_CW_NEXT = const(0x0)
     R_CW_FINAL = const(0x2)
@@ -31,15 +36,20 @@ class RotaryHandler:
         self._clk = clk
         self._dt = dt
         self._state: int = self.R_SYNC_POINT
-        self._event: int = None
-        clk.irq(trigger=Pin.IRQ_FALLING | Pin.IRQ_RISING, handler=self.process_rotate)
-        dt.irq(trigger=Pin.IRQ_FALLING | Pin.IRQ_RISING, handler=self.process_rotate)
+        self._subscriber = None
 
-    def process_rotate(self, pin) -> int:
+    def subscribe(self, subscriber):
+        print(f"[INFO] {subscriber.__class__} subscribed.")
+        self._subscriber = subscriber
+
+    def _publish(self, event):
+        print(f"[INFO] Publishing event to {self._subscriber.__class__}...")
+        self._subscriber.consume(event)
+
+    def process_rotate(self, pin):
         pinstate = (self._clk.value() << 1) | self._dt.value()
         self._state = self._state_table[self._state & self.STATE_MASK][pinstate]
-        self._event = self._state & self.DIR_MASK
-        return self._event
+        event = self._state & self.DIR_MASK
 
-    def get_counter(self):
-        return self._counter
+        if (event == self.DIR_CW) or (event == self.DIR_CCW):
+            self._publish(event)

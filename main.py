@@ -7,209 +7,191 @@ ESP32 + DHT22 + SSD1306 OLED Display + 2 LEDs
     v0.4 LED를 가습기/팬 출력으로 바꾸고 히스테리시스 제어
 """
 
-from rotary import RotaryHandler
-from logo import LogoPrinter
-from diagnostics import SensorDiagnoser, C_MODE_FAILSAFE, C_MODE_DEGRADED
+from encoder_observer import RotaryEncoderObserver, Subscriber
+from diagnostics import SensorDiagnoser, C_MODE_FAILSAFE, MODE_STR_DICT
+from dashboard_state import UIDashboardState
+import initializer
 
-from machine import Pin, SoftI2C
 from micropython import const
-import dht
 import time
 import math
 import json
 
-try:
-    import ssd1306
-except ImportError:
-    ssd1306 = None
 
-# ====Constants====
-PIN_DHT = const(4)
-PIN_SDA = const(21)
-PIN_SCL = const(22)
+class Context(Subscriber):
+    PIN_DHT = const(4)  # GPIO constants
+    PIN_SDA = const(21)
+    PIN_SCL = const(22)
+    PIN_LED_GREEN = const(26)
+    PIN_LED_RED = const(27)
+    PIN_ROTARY_CLK = const(32)
+    PIN_ROTARY_DT = const(33)
+    PIN_ROTARY_SW = const(13)
 
-PIN_LED_GREEN = const(26)
-PIN_LED_RED = const(27)
+    READ_INTERVAL_MS = const(2000)  # Minimal measurement interval, 2-sec
+    BLINK_INTERVAL_MS = const(300)  # LED blink interval
 
-PIN_ROTARY_CLK = const(32)
-PIN_ROTARY_DT = const(33)
-PIN_ROTARY_SW = const(13)
+    OPT_ENV = {  # Optimal environment conditoin for fruiting
+        "name": "STAT",
+        "t_min": 19.0,  # min temp
+        "t_max": 22.0,  # max temp
+        "h_min": 85.0,  # min humidity
+        "h_max": 95.0,  # max humidity
+    }
 
-# ==== Cycles ====
-READ_INTERVAL_MS = const(2000)  # Minimal measurement interval, 2-sec
-BLINK_INTERVAL_MS = const(300)
+    OK, WARN, ERROR = "OK", "WARN", "ERROR"  # Status
 
-# ==== Optimal Growth Environment Profile ====
-"""
-t_min == Minimum temperature
-t_max == Maximum temperature
-h_min == Minimum humidity 
-h_max == Maximum humidity 
-"""
-OPT_ENV = {  # Optimal environment conditoin for fruiting
-    "name": "STAT",
-    "t_min": 19.0,
-    "t_max": 22.0,
-    "h_min": 85.0,
-    "h_max": 95.0,
-}
-
-# ==== Status ====
-OK, WARN, ERROR = "OK", "WARN", "ERROR"
-recent_stat = {
-    "t": None,
-    "rh": None,
-    "dp": None,
-    "status": None,
-}
-ctx_control_mode = C_MODE_FAILSAFE
-ctx_gui_state = None
-
-# ==== Initialize Diagnoser ====
-diagnoser = SensorDiagnoser()
-
-
-# ====Initialize hardwares====
-sensor = dht.DHT22(Pin(PIN_DHT))  # Init DHT22 sensor
-time.sleep(2)
-led_g = Pin(PIN_LED_GREEN, Pin.OUT)  # Init green LED
-led_r = Pin(PIN_LED_RED, Pin.OUT)  # Init red LED
-
-# Init rotary encoder. Pull-up resistors are included in the encoder
-rotary_clk = Pin(PIN_ROTARY_CLK, Pin.IN, Pin.PULL_UP)
-rotary_dt = Pin(PIN_ROTARY_DT, Pin.IN, Pin.PULL_UP)
-rotary_sw = Pin(PIN_ROTARY_SW, Pin.IN, Pin.PULL_UP)
-
-# ==== Define IRQ for rotary encoder ====
-rotary_handler = RotaryHandler(rotary_clk, rotary_dt)
-counter = rotary_handler.get_counter()
-
-
-def init_display():
-    display = None  # Init ssd1306 dispalay
-    if ssd1306:
-        try:
-            i2c = SoftI2C(sda=Pin(PIN_SDA), scl=Pin(PIN_SCL))
-            display = ssd1306.SSD1306_I2C(128, 64, i2c, addr=0x3C)
-        except Exception as e:
-            ctx_control_mode = C_MODE_DEGRADED
-            print("\n[INFO] OLED init failed...\n")
-    return display
-
-
-display = init_display()
-
-
-# ==== Functions ====
-def calculate_dew_point(t, rh):
-    """
-    Calculates dew point from the temperature and relative humidity that are measured by the DHT22 sensor.
-
-    Gamma(t, rh) = (a * t) / (b + rh) + ln(rh / 100)
-    dew point temperature = (b * gamma) / (a - gamma)
-
-    Args:
-        t: Air temperature that just has been measured by sensor.
-        rh: Relative humidity that just has been measured by sensor.
-
-    Return:
-        Dew point temperature in Celcius.
-    """
-    a, b = 17.625, 243.04
-    gamma = (a * t) / (b + t) + math.log(rh / 100)
-    return (b * gamma) / (a - gamma)
-
-
-def evaluate(t, rh):
-    """
-    Evaluate the final status for current environment, using optimal growth environment condition for fruiting.
-
-    Args:
-        t: Air temperature that just has been measured by sensor.
-        rh: Relative humidity that just has been measured by sensor.
-
-    Returns:
-        OK if the condition met, WARN if not.
-    """
-    t_ok = OPT_ENV["t_min"] <= t <= OPT_ENV["t_max"]
-    h_ok = OPT_ENV["h_min"] <= rh <= OPT_ENV["h_max"]
-    return OK if (t_ok and h_ok) else WARN
-
-
-def read_sensor():
-    """
-    Read from DHT22 sensor to acquire temperature, relative-humidity from the current environment.
-    This function updates recent_stat.
-    """
-    global ctx_control_mode
-    try:
-        sensor.measure()
-        t = sensor.temperature()
-        rh = sensor.humidity()
-        ctx_control_mode = diagnoser.diagnose_read(t, rh)
-    except OSError as e:
-        print(f"[ERROR] [Sensor] Read failed: {e}.")
-        ctx_control_mode = diagnoser.diagnose_read_failure()
-        fail_count = diagnoser.get_read_fail_count()
-        if fail_count >= diagnoser.MAX_READ_FAIL_COUNT:
-            recent_stat["status"] = ERROR
+    def __init__(
+        self,
+        display,
+        sensor,
+        led_g,
+        led_r,
+        initial_state,
+        default_cmode=C_MODE_FAILSAFE,
+    ):
+        self._display = display
+        self._sensor = sensor
+        self._led_g = led_g
+        self._led_r = led_r
+        self._ctx_control_mode = default_cmode
+        self._ctx_gui_state = initial_state
+        self._diagnoser = SensorDiagnoser()
+        self._recent_stat = {
+            "t": None,
+            "rh": None,
+            "dp": None,
+            "status": None,
+            "mode": None,
+        }
         return
 
-    recent_stat["t"] = t
-    recent_stat["rh"] = rh
-    recent_stat["dp"] = calculate_dew_point(t, rh)
-    recent_stat["status"] = evaluate(t, rh)
+    def _calculate_dew_point(self, t, rh):
+        """
+        Calculates dew point from the temperature and relative humidity that are measured by the DHT22 sensor.
+
+        Gamma(t, rh) = (a * t) / (b + rh) + ln(rh / 100)
+        dew point temperature = (b * gamma) / (a - gamma)
+
+        Args:
+            t: Air temperature that just has been measured by sensor.
+            rh: Relative humidity that just has been measured by sensor.
+
+        Return:
+            Dew point temperature in Celcius.
+        """
+        a, b = 17.625, 243.04
+        gamma = (a * t) / (b + t) + math.log(rh / 100)
+        return (b * gamma) / (a - gamma)
+
+    def _evaluate(self, t, rh):
+        """
+        Evaluate the final status for current environment, using optimal growth environment condition for fruiting.
+
+        Args:
+            t: Air temperature that just has been measured by sensor.
+            rh: Relative humidity that just has been measured by sensor.
+
+        Returns:
+            OK if the condition met, WARN if not.
+        """
+        t_ok = self.OPT_ENV["t_min"] <= t <= self.OPT_ENV["t_max"]
+        h_ok = self.OPT_ENV["h_min"] <= rh <= self.OPT_ENV["h_max"]
+        return self.OK if (t_ok and h_ok) else self.WARN
+
+    def _read_sensor(self):
+        """
+        Read from DHT22 sensor to acquire temperature, relative-humidity from the current environment.
+        This function updates self._recent_stat.
+        """
+        try:
+            self._sensor.measure()
+            t = self._sensor.temperature()
+            rh = self._sensor.humidity()
+            self._ctx_control_mode = self._diagnoser.diagnose_read(t, rh)
+        except OSError as e:
+            print(f"[ERROR] [Sensor] Read failed: {e}.")
+            self._ctx_control_mode = self._diagnoser.diagnose_read_failure()
+            fail_count = self._diagnoser.get_read_fail_count()
+            if fail_count >= self._diagnoser.MAX_READ_FAIL_COUNT:
+                self._recent_stat["status"] = self.ERROR
+                self._recent_stat["mode"] = MODE_STR_DICT[self._ctx_control_mode]
+            return
+
+        self._recent_stat["t"] = t
+        self._recent_stat["rh"] = rh
+        self._recent_stat["dp"] = self._calculate_dew_point(t, rh)
+        self._recent_stat["status"] = self._evaluate(t, rh)
+        self._recent_stat["mode"] = MODE_STR_DICT[self._ctx_control_mode]
+
+    def _print_json(self):
+        msg = {
+            "t": self._recent_stat["t"],
+            "rh": self._recent_stat["rh"],
+            "dp": self._recent_stat["dp"],
+            "status": self._recent_stat["status"],
+            "opt_env": self.OPT_ENV,
+            "uptime": time.ticks_ms() // 1000,
+        }
+        print(f"[DEBUG] {json.dumps(msg)}")
+
+    def _update_led(self, now):
+        """
+        Update LED according to the status.
+
+        Args:
+            now: Current time in ms.
+        """
+        status = self._recent_stat["status"]
+        self._led_g.value(status == self.OK)
+        if status == self.ERROR:
+            self._led_r.value((now // self.BLINK_INTERVAL_MS) % 2)
+        else:
+            self._led_r.value(status == self.WARN)
+        return
+
+    def consume(self, event):
+        next_state = self._ctx_gui_state.on_event(event)
+        if next_state is not None:
+            print(f"[DEBUG] Switching state to {next_state.__class__.__name__}")
+            self._ctx_gui_state = next_state
+            now = time.ticks_ms()
+            self._ctx_gui_state.enter(now)
+            self._ctx_gui_state.draw(display, None)
+
+    def run(self):
+        # ==== Main loop ====
+        # last_read = current ticks - 2-sec. This will trigger measurement immediately
+        last_read = time.ticks_add(time.ticks_ms(), -self.READ_INTERVAL_MS)
+        while True:
+            now = time.ticks_ms()
+            if time.ticks_diff(now, last_read) >= self.READ_INTERVAL_MS:
+                last_read = now
+                self._read_sensor()
+                self._print_json()
+                display_data = {"opt_env": self.OPT_ENV, "stat": self._recent_stat}
+                # TODO Check current state type? PROF_SEL doesn't require rendering for every seconds.
+                """ 
+                Perhaps, move this draw() function call to somewhere out of main loop?
+                e.g DASHBOARD -> move calling draw() into read_sensor(), PROFSEL -> move calling draw() to somewhere elses.
+                """
+                self._ctx_gui_state.draw(self._display, display_data)
+            self._update_led(now)
+            time.sleep_ms(10)
 
 
-def print_json():
-    msg = {
-        "t": recent_stat["t"],
-        "rh": recent_stat["rh"],
-        "dp": recent_stat["dp"],
-        "status": recent_stat["status"],
-        "opt_env": OPT_ENV,
-        "uptime": time.ticks_ms() // 1000,
-    }
-    print(f"[DEBUG] {json.dumps(msg)}")
+display = initializer.init_display()
+sensor = initializer.init_dht()
+leds = initializer.init_leds()
+encoder = initializer.init_rotary_encoder()
 
+encoder_clk = encoder["clk"]
+encoder_dt = encoder["dt"]
+observer = RotaryEncoderObserver(encoder_clk, encoder_dt)
+initializer.configure_irq(encoder_clk, encoder_dt, observer.process_rotate)
 
-def draw_display():
-    display.fill(0)
-    display.text("{}: [{}]".format(OPT_ENV["name"], recent_stat["status"]), 0, 0)
-    display.text("Temp: {:.1f} C".format(recent_stat["t"]), 0, 16)
-    display.text("R-humid: {:.1f} %".format(recent_stat["rh"]), 0, 28)
-    display.text("Dew-p: {:.1f} C".format(recent_stat["dp"]), 0, 40)
-    display.show()
+initial_gui_state = UIDashboardState()
+ctx = Context(display, sensor, leds["led_g"], leds["led_r"], initial_gui_state)
+observer.subscribe(ctx)
 
-
-def update_led(now):
-    """
-    Update LED according to the status.
-
-    Args:
-        now: Current time in ms.
-    """
-    status = recent_stat["status"]
-    led_g.value(status == OK)
-    if status == ERROR:
-        led_r.value((now // BLINK_INTERVAL_MS) % 2)
-    else:
-        led_r.value(status == WARN)
-    return
-
-
-# ==== Main loop ====
-# last_read = current ticks - 2-sec. This will trigger measurement immediately
-last_read = time.ticks_add(time.ticks_ms(), -READ_INTERVAL_MS)
-while True:
-    now = time.ticks_ms()
-    if time.ticks_diff(now, last_read) >= READ_INTERVAL_MS:
-        last_read = now
-        read_sensor()
-        print_json()
-        draw_display()
-    update_led(now)
-    time.sleep_ms(10)
-    if counter != rotary_handler.get_counter():
-        counter = rotary_handler.get_counter()
-        print(f"[DEBUG] Rotary encoder counter = {counter}")
+ctx.run()

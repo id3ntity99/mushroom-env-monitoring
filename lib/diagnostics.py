@@ -1,6 +1,12 @@
 C_MODE_NORMAL = 0x1  # == b0001
-C_MODE_DEGRADED = 0x2  # == b0010
-C_MODE_FAILSAFE = 0x4  # == b0100
+C_MODE_DEGRADED = 0x3  # == b0011
+C_MODE_FAILSAFE = 0x7  # == b0111
+
+MODE_STR_DICT = {
+    C_MODE_NORMAL: "NORMAL",
+    C_MODE_DEGRADED: "DEGRADED",
+    C_MODE_FAILSAFE: "FAILSAFE",
+}
 
 
 class SensorDiagnoser:
