@@ -1,6 +1,8 @@
 from micropython import const
 from machine import Pin
 
+import time
+
 
 class Subscriber:
     def consume(event: int):
@@ -20,6 +22,11 @@ class RotaryEncoderObserver:
     DIR_CCW = const(0x20)
     DIR_MASK = 0x30
 
+    BUTTON_PUSHED = const(0x0)
+    BUTTON_RELEASED = const(0x1)
+    BUTTON_PUSHED_MASK = const(0xF)
+    BUTTON_DURATION_MASK = const(0xF0)
+
     STATE_MASK = 0xF
 
     _state_table = [
@@ -37,13 +44,17 @@ class RotaryEncoderObserver:
         self._dt = dt
         self._state: int = self.R_SYNC_POINT
         self._subscriber = None
+        self._pushed_ticks_ms = 0
+        self._released_ticks_ms = 0
 
     def subscribe(self, subscriber):
         print(f"[INFO] {subscriber.__class__} subscribed.")
         self._subscriber = subscriber
 
     def _publish(self, event):
-        print(f"[INFO] Publishing event to {self._subscriber.__class__}...")
+        print(
+            f"[INFO] Publishing event to {self._subscriber.__class__}. Payload={hex(event)}"
+        )
         self._subscriber.consume(event)
 
     def process_rotate(self, pin):
@@ -53,3 +64,19 @@ class RotaryEncoderObserver:
 
         if (event == self.DIR_CW) or (event == self.DIR_CCW):
             self._publish(event)
+
+    def process_button_pushed(self, pin):
+        event = pin.value()
+        if event == self.BUTTON_PUSHED:
+            print(f"[DEBUG] Button pressure detected. event = {hex(event)}")
+            self._pushed_ticks_ms = time.ticks_ms()
+        elif event == self.BUTTON_RELEASED:
+            print(f"[DEBUG] Button release detected. event = {hex(event)}")
+            self._released_ticks_ms = time.ticks_ms()
+            duration_ms = self._released_ticks_ms - self._pushed_ticks_ms
+            print(f"[DEBUG] Pushing button dration = {duration_ms}")
+            # FIXME This code only allows 1-sec long button push as input. Use use 8-bit encoding and bitmasking.
+            if duration_ms >= 1000:  # If button has been pushed more than 1s
+                self._publish(event)
+                self._released_ticks_ms = 0
+                self._pushed_ticks_ms = 0

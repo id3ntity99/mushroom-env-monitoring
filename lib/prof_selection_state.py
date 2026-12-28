@@ -1,30 +1,70 @@
 from state import State
+from encoder_observer import RotaryEncoderObserver
+
+import time
 
 
 class UIProfileSelectionState(State):
-    def __init__(self):
-        self._entrance_time = 0
+    PROFILES = [{"name": "profile1"}, {"name": "profile2"}, {"name": "profile3"}]
+    MIN_CURSOR_IDX = 0
+    MAX_CURSOR_IDX = len(PROFILES) - 1
 
-    def enter(self, entrance_time):
-        self._entrance_time = entrance_time
-        print(
-            f"[DEBUG] Entered UIProfileSelectionState. Entrance time = {entrance_time}"
-        )
+    def __init__(self, display):
+        self._cursor_idx = 0
+        super().__init__(display)
+
+    def _set_cursor(self):
+        for i, item in enumerate(self.PROFILES):
+            clean_name = item["name"].lstrip(">")
+            item["name"] = f">{clean_name}" if i == self._cursor_idx else clean_name
+
+    # TODO: Take saved profile as static_data parameter
+    def enter(self, static_data=None):
+        if static_data is None:
+            print(f"[INFO] Entered UIProfileSelectionState.")
+        else:
+            print(f"[INFO] Entered UIProfileSelectionState with initial data.")
+        self._entrance_time = time.ticks_ms()
+        self._static_data = static_data
+        self._set_cursor()
+        self.draw(self.PROFILES)
+        return self
 
     def on_event(self, event):
-        print(
-            f"{type(self).__module__}.{type(self).__qualname__} [DEBUG] Incoming event: {hex(event)}"
-        )
-        return super().on_event(event)
+        if event == RotaryEncoderObserver.DIR_CW:
+            if (self._cursor_idx + 1) <= self.MAX_CURSOR_IDX:
+                self._cursor_idx += 1
+            else:
+                self._cursor_idx = self.MIN_CURSOR_IDX
+            self._set_cursor()
+            self.draw(self.PROFILES)
+            print(f"[DEBUG] Profile selected. {self.PROFILES[self._cursor_idx]}")
+        elif event == RotaryEncoderObserver.DIR_CCW:
+            if (self._cursor_idx - 1) >= self.MIN_CURSOR_IDX:
+                self._cursor_idx -= 1
+            else:
+                self._cursor_idx = self.MAX_CURSOR_IDX
+            print(f"[DEBUG] Profile selected. {self.PROFILES[self._cursor_idx]}")
+            self._set_cursor()
+            self.draw(self.PROFILES)
+        elif event == RotaryEncoderObserver.BUTTON_RELEASED:
+            self._cursor_idx = self.MIN_CURSOR_IDX
+            print(
+                f"[DEBUG] Button has been pushed({hex(event)}). Selection must be saved."
+            )
 
     def update(self, now):
         return super().update(now)
 
-    def draw(self, display, data):
-        if display is None:
+    def draw(self, data):
+        if self._display is None:
             return
 
-        display.fill(0)
-        display.text("UIPorfileSelectionState", 0, 0)
-        display.text("Entered", 0, 16)
-        display.show()
+        self._display.fill(0)
+        for row, item in enumerate(data):
+            y = row * 12
+            if y + 8 <= 64:
+                prof_name = item.get("name", "")
+                text = prof_name if prof_name.startswith(">") else f" {prof_name}"
+                self._display.text(text, 0, y, 1)
+        self._display.show()

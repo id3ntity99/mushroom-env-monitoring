@@ -55,7 +55,7 @@ class Context(Subscriber):
         self._led_g = led_g
         self._led_r = led_r
         self._ctx_control_mode = default_cmode
-        self._ctx_gui_state = initial_state
+        self._ctx_gui_state = initial_state.enter()
         self._diagnoser = SensorDiagnoser()
         self._recent_stat = {
             "t": None,
@@ -116,7 +116,6 @@ class Context(Subscriber):
             if fail_count >= self._diagnoser.MAX_READ_FAIL_COUNT:
                 self._recent_stat["status"] = self.ERROR
                 self._recent_stat["mode"] = MODE_STR_DICT[self._ctx_control_mode]
-            return
 
         self._recent_stat["t"] = t
         self._recent_stat["rh"] = rh
@@ -124,12 +123,22 @@ class Context(Subscriber):
         self._recent_stat["status"] = self._evaluate(t, rh)
         self._recent_stat["mode"] = MODE_STR_DICT[self._ctx_control_mode]
 
+        # TODO Check current state type? PROF_SEL doesn't require rendering for every seconds.
+        """ 
+        Perhaps, move this draw() function call to somewhere out of main loop?
+        e.g DASHBOARD -> move calling draw() into read_sensor(), PROFSEL -> move calling draw() to somewhere elses.
+        """
+        display_data = {"opt_env": self.OPT_ENV, "stat": self._recent_stat}
+        if isinstance(self._ctx_gui_state, UIDashboardState):
+            self._ctx_gui_state.draw(display_data)
+
     def _print_json(self):
         msg = {
             "t": self._recent_stat["t"],
             "rh": self._recent_stat["rh"],
             "dp": self._recent_stat["dp"],
             "status": self._recent_stat["status"],
+            "cmode": self._recent_stat["mode"],
             "opt_env": self.OPT_ENV,
             "uptime": time.ticks_ms() // 1000,
         }
@@ -152,12 +161,9 @@ class Context(Subscriber):
 
     def consume(self, event):
         next_state = self._ctx_gui_state.on_event(event)
-        if next_state is not None:
+        if next_state is not None:  # Then transition to next state
             print(f"[DEBUG] Switching state to {next_state.__class__.__name__}")
-            self._ctx_gui_state = next_state
-            now = time.ticks_ms()
-            self._ctx_gui_state.enter(now)
-            self._ctx_gui_state.draw(display, None)
+            self._ctx_gui_state = next_state.enter()
 
     def run(self):
         # ==== Main loop ====
@@ -169,13 +175,6 @@ class Context(Subscriber):
                 last_read = now
                 self._read_sensor()
                 self._print_json()
-                display_data = {"opt_env": self.OPT_ENV, "stat": self._recent_stat}
-                # TODO Check current state type? PROF_SEL doesn't require rendering for every seconds.
-                """ 
-                Perhaps, move this draw() function call to somewhere out of main loop?
-                e.g DASHBOARD -> move calling draw() into read_sensor(), PROFSEL -> move calling draw() to somewhere elses.
-                """
-                self._ctx_gui_state.draw(self._display, display_data)
             self._update_led(now)
             time.sleep_ms(10)
 
@@ -187,10 +186,17 @@ encoder = initializer.init_rotary_encoder()
 
 encoder_clk = encoder["clk"]
 encoder_dt = encoder["dt"]
+encoder_sw = encoder["sw"]
 observer = RotaryEncoderObserver(encoder_clk, encoder_dt)
-initializer.configure_irq(encoder_clk, encoder_dt, observer.process_rotate)
+initializer.configure_irq(
+    encoder_clk,
+    encoder_dt,
+    encoder_sw,
+    observer.process_rotate,
+    observer.process_button_pushed,
+)
 
-initial_gui_state = UIDashboardState()
+initial_gui_state = UIDashboardState(display)
 ctx = Context(display, sensor, leds["led_g"], leds["led_r"], initial_gui_state)
 observer.subscribe(ctx)
 

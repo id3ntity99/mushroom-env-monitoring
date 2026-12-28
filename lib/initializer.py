@@ -48,12 +48,19 @@ def init_display():
             print("\n[INFO] OLED init failed...\n")
 
 
-def configure_irq(clk, dt, callback):
+def configure_irq(
+    clk,
+    dt,
+    sw,
+    rotation_callback,
+    btn_pushed_callback,
+):
     dt.irq(
         trigger=Pin.IRQ_FALLING | Pin.IRQ_RISING,
-        handler=callback,
+        handler=rotation_callback,
     )
     clk.irq(
         trigger=Pin.IRQ_FALLING | Pin.IRQ_RISING,
-        handler=callback,
+        handler=rotation_callback,
     )
+    sw.irq(trigger=Pin.IRQ_FALLING | Pin.IRQ_RISING, handler=btn_pushed_callback)
