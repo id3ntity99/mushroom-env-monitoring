@@ -109,6 +109,11 @@ class Context(Subscriber):
             t = self._sensor.temperature()
             rh = self._sensor.humidity()
             self._ctx_control_mode = self._diagnoser.diagnose_read(t, rh)
+            self._recent_stat["t"] = t
+            self._recent_stat["rh"] = rh
+            self._recent_stat["dp"] = self._calculate_dew_point(t, rh)
+            self._recent_stat["status"] = self._evaluate(t, rh)
+            self._recent_stat["mode"] = MODE_STR_DICT[self._ctx_control_mode]
         except OSError as e:
             print(f"[ERROR] [Sensor] Read failed: {e}.")
             self._ctx_control_mode = self._diagnoser.diagnose_read_failure()
@@ -116,12 +121,6 @@ class Context(Subscriber):
             if fail_count >= self._diagnoser.MAX_READ_FAIL_COUNT:
                 self._recent_stat["status"] = self.ERROR
                 self._recent_stat["mode"] = MODE_STR_DICT[self._ctx_control_mode]
-
-        self._recent_stat["t"] = t
-        self._recent_stat["rh"] = rh
-        self._recent_stat["dp"] = self._calculate_dew_point(t, rh)
-        self._recent_stat["status"] = self._evaluate(t, rh)
-        self._recent_stat["mode"] = MODE_STR_DICT[self._ctx_control_mode]
 
         # TODO Check current state type? PROF_SEL doesn't require rendering for every seconds.
         """ 

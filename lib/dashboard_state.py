@@ -15,8 +15,13 @@ class UIDashboardState(State):
         return self
 
     def on_event(self, event):
-        print(f"[DEBUG] Incoming event: {hex(event)}")
-        if event == RotaryEncoderObserver.BUTTON_RELEASED:
+        duration = event & RotaryEncoderObserver.BUTTON_DURATION_MASK
+        btn_event = event & RotaryEncoderObserver.BUTTON_EVENT_MASK
+        print(f"[DEBUG] duration = {bin(duration)}, event = {bin(btn_event)}")
+        if (
+            duration == RotaryEncoderObserver.BUTTON_LONG
+            and btn_event == RotaryEncoderObserver.BUTTON_RELEASED
+        ):
             return UIProfileSelectionState(self._display)
         else:
             return None

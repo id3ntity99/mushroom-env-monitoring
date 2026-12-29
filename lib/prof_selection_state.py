@@ -5,7 +5,29 @@ import time
 
 
 class UIProfileSelectionState(State):
-    PROFILES = [{"name": "profile1"}, {"name": "profile2"}, {"name": "profile3"}]
+    PROFILES = [
+        {
+            "name": "INCUBATION",
+            "temp_min": 20.0,
+            "temp_max": 25.0,
+            "rh_min": 60.0,
+            "rh_max": 75.0,
+        },
+        {
+            "name": "PINNING",
+            "temp_min": 12.0,
+            "temp_max": 18.0,
+            "rh_min": 90.0,
+            "rh_max": 95.0,
+        },
+        {
+            "name": "FRUITTING",
+            "temp_min": 15.0,
+            "temp_max": 22.0,
+            "rh_min": 85.0,
+            "rh_max": 95.0,
+        },
+    ]
     MIN_CURSOR_IDX = 0
     MAX_CURSOR_IDX = len(PROFILES) - 1
 
@@ -38,20 +60,15 @@ class UIProfileSelectionState(State):
                 self._cursor_idx = self.MIN_CURSOR_IDX
             self._set_cursor()
             self.draw(self.PROFILES)
-            print(f"[DEBUG] Profile selected. {self.PROFILES[self._cursor_idx]}")
         elif event == RotaryEncoderObserver.DIR_CCW:
             if (self._cursor_idx - 1) >= self.MIN_CURSOR_IDX:
                 self._cursor_idx -= 1
             else:
                 self._cursor_idx = self.MAX_CURSOR_IDX
-            print(f"[DEBUG] Profile selected. {self.PROFILES[self._cursor_idx]}")
             self._set_cursor()
             self.draw(self.PROFILES)
         elif event == RotaryEncoderObserver.BUTTON_RELEASED:
             self._cursor_idx = self.MIN_CURSOR_IDX
-            print(
-                f"[DEBUG] Button has been pushed({hex(event)}). Selection must be saved."
-            )
 
     def update(self, now):
         return super().update(now)

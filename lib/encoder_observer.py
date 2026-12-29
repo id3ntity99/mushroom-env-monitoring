@@ -24,8 +24,10 @@ class RotaryEncoderObserver:
 
     BUTTON_PUSHED = const(0x0)
     BUTTON_RELEASED = const(0x1)
-    BUTTON_PUSHED_MASK = const(0xF)
+    BUTTON_SHORT = const(0x90)
+    BUTTON_LONG = const(0xA0)
     BUTTON_DURATION_MASK = const(0xF0)
+    BUTTON_EVENT_MASK = const(0x0F)
 
     STATE_MASK = 0xF
 
@@ -65,18 +67,22 @@ class RotaryEncoderObserver:
         if (event == self.DIR_CW) or (event == self.DIR_CCW):
             self._publish(event)
 
+    def _reset_ticks(self):
+        self._released_ticks_ms = 0
+        self._pushed_ticks_ms = 0
+
     def process_button_pushed(self, pin):
         event = pin.value()
         if event == self.BUTTON_PUSHED:
-            print(f"[DEBUG] Button pressure detected. event = {hex(event)}")
             self._pushed_ticks_ms = time.ticks_ms()
         elif event == self.BUTTON_RELEASED:
-            print(f"[DEBUG] Button release detected. event = {hex(event)}")
             self._released_ticks_ms = time.ticks_ms()
             duration_ms = self._released_ticks_ms - self._pushed_ticks_ms
-            print(f"[DEBUG] Pushing button dration = {duration_ms}")
             # FIXME This code only allows 1-sec long button push as input. Use use 8-bit encoding and bitmasking.
             if duration_ms >= 1000:  # If button has been pushed more than 1s
-                self._publish(event)
-                self._released_ticks_ms = 0
-                self._pushed_ticks_ms = 0
+                event = self.BUTTON_LONG | event
+            elif duration_ms < 1000:
+                shifted = self.BUTTON_SHORT << 4
+                event = self.BUTTON_SHORT | event
+
+            self._publish(event)
