@@ -85,7 +85,4 @@ class RotaryEncoderObserver:
                 event = self.BUTTON_LONG | event
             elif duration_ms < 1000:
                 event = self.BUTTON_SHORT | event
-            print(
-                f"{self.__class__}:[DEBUG] Generating button released event. event = {bin(event)}"
-            )
             self._publish(event)

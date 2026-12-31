@@ -36,14 +36,15 @@ class UIProfileSelectionState(State):
         self._cursor_idx = 0
         super().__init__(display, initial_data)
 
-    def _clean_name(self):
+    def _clean_all_cursors(self):
         for i, item in enumerate(self.PROFILES):
             item["name"] = item["name"].lstrip(">")
 
     def _set_cursor(self):
         for i, item in enumerate(self.PROFILES):
             name = item["name"]
-            item["name"] = f">{name}" if i == self._cursor_idx else name
+            clean_name = item["name"].lstrip(">")
+            item["name"] = f">{clean_name}" if i == self._cursor_idx else clean_name
 
     def enter(self):
         print(f"[INFO] Entered UIProfileSelectionState.")
@@ -70,24 +71,23 @@ class UIProfileSelectionState(State):
         elif (
             event & RotaryEncoderObserver.MSB_MASK
         ) != 0:  # If an MSB is signed(if button is pressed)
-            print(f"[DEBUG] Button pressed event detected")
             duration_field = event & RotaryEncoderObserver.BUTTON_DURATION_MASK
             event_field = event & RotaryEncoderObserver.BUTTON_EVENT_MASK
-            print(
-                f"[DEBUG] Button pressed shortly. duration = {bin(duration_field)}, event = {bin(event_field)}"
-            )
             if (
                 duration_field == RotaryEncoderObserver.BUTTON_LONG
                 and event_field == RotaryEncoderObserver.BUTTON_RELEASED
             ):
+                # TODO Save the selected profile.
                 pass
             elif (
                 duration_field == RotaryEncoderObserver.BUTTON_SHORT
                 and event_field == RotaryEncoderObserver.BUTTON_RELEASED
             ):
-                self._clean_name()
+                self._clean_all_cursors()
                 selected_prof = self.PROFILES[self._cursor_idx]
-                return UIProfileDetailState(self._display, initial_data=selected_prof)
+                return UIProfileDetailState(
+                    self._display, prev_state=self, initial_data=selected_prof
+                )
             self._cursor_idx = self.MIN_CURSOR_IDX
 
     def update(self, now):

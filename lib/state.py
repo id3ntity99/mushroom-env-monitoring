@@ -18,3 +18,21 @@ class State:
 
     def draw(self, data):
         pass
+
+
+class CircularState(State):
+    def __init__(self, display, prev_state, initial_data=None):
+        self._prev_state = prev_state
+        super().__init__(display, initial_data)
+
+    def enter(self):
+        pass
+
+    def on_event(self, event):
+        pass
+
+    def update(self, now):
+        pass
+
+    def draw(self, data):
+        pass

@@ -161,7 +161,7 @@ class Context(Subscriber):
     def consume(self, event):
         next_state = self._ctx_gui_state.on_event(event)
         if next_state is not None:  # Then transition to next state
-            print(f"[DEBUG] Switching state to {next_state.__class__.__name__}")
+            print(f"[INFO] Entering {next_state.__class__.__name__}")
             self._ctx_gui_state = next_state.enter()
 
     def run(self):
