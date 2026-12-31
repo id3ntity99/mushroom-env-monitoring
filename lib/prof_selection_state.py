@@ -1,5 +1,6 @@
 from state import State
 from encoder_observer import RotaryEncoderObserver
+from prof_detail_state import UIProfileDetailState
 
 import time
 
@@ -31,23 +32,22 @@ class UIProfileSelectionState(State):
     MIN_CURSOR_IDX = 0
     MAX_CURSOR_IDX = len(PROFILES) - 1
 
-    def __init__(self, display):
+    def __init__(self, display, initial_data=None):
         self._cursor_idx = 0
-        super().__init__(display)
+        super().__init__(display, initial_data)
+
+    def _clean_name(self):
+        for i, item in enumerate(self.PROFILES):
+            item["name"] = item["name"].lstrip(">")
 
     def _set_cursor(self):
         for i, item in enumerate(self.PROFILES):
-            clean_name = item["name"].lstrip(">")
-            item["name"] = f">{clean_name}" if i == self._cursor_idx else clean_name
+            name = item["name"]
+            item["name"] = f">{name}" if i == self._cursor_idx else name
 
-    # TODO: Take saved profile as static_data parameter
-    def enter(self, static_data=None):
-        if static_data is None:
-            print(f"[INFO] Entered UIProfileSelectionState.")
-        else:
-            print(f"[INFO] Entered UIProfileSelectionState with initial data.")
+    def enter(self):
+        print(f"[INFO] Entered UIProfileSelectionState.")
         self._entrance_time = time.ticks_ms()
-        self._static_data = static_data
         self._set_cursor()
         self.draw(self.PROFILES)
         return self
@@ -67,10 +67,31 @@ class UIProfileSelectionState(State):
                 self._cursor_idx = self.MAX_CURSOR_IDX
             self._set_cursor()
             self.draw(self.PROFILES)
-        elif event == RotaryEncoderObserver.BUTTON_RELEASED:
+        elif (
+            event & RotaryEncoderObserver.MSB_MASK
+        ) != 0:  # If an MSB is signed(if button is pressed)
+            print(f"[DEBUG] Button pressed event detected")
+            duration_field = event & RotaryEncoderObserver.BUTTON_DURATION_MASK
+            event_field = event & RotaryEncoderObserver.BUTTON_EVENT_MASK
+            print(
+                f"[DEBUG] Button pressed shortly. duration = {bin(duration_field)}, event = {bin(event_field)}"
+            )
+            if (
+                duration_field == RotaryEncoderObserver.BUTTON_LONG
+                and event_field == RotaryEncoderObserver.BUTTON_RELEASED
+            ):
+                pass
+            elif (
+                duration_field == RotaryEncoderObserver.BUTTON_SHORT
+                and event_field == RotaryEncoderObserver.BUTTON_RELEASED
+            ):
+                self._clean_name()
+                selected_prof = self.PROFILES[self._cursor_idx]
+                return UIProfileDetailState(self._display, initial_data=selected_prof)
             self._cursor_idx = self.MIN_CURSOR_IDX
 
     def update(self, now):
+        # TODO: Impl this update() method
         return super().update(now)
 
     def draw(self, data):

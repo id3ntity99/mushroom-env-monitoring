@@ -1,10 +1,10 @@
 class State:
-    def __init__(self, display):
+    def __init__(self, display, initial_data=None):
         self._entrance_time = 0
-        self._static_data = None
+        self._initial_data = initial_data
         self._display = display
 
-    def enter(self, static_data=None):
+    def enter(self):
         """
         Returns: State object
         """

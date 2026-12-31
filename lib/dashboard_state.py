@@ -6,12 +6,11 @@ import time
 
 
 class UIDashboardState(State):
-    def __init__(self, display):
-        super().__init__(display)
+    def __init__(self, display, initial_data=None):
+        super().__init__(display, initial_data)
 
-    def enter(self, static_data=None):
+    def enter(self):
         self._entrance_time = time.ticks_ms()
-        self._static_data = static_data
         return self
 
     def on_event(self, event):
