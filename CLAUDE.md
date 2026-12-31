@@ -85,8 +85,17 @@ mushroom-monitor/
 ├── FMEA.md                 # 고장 모드 및 영향 분석
 ├── class-spec.md           # 클래스 설계
 ├── main.py
-├── lib/
-│   └── rotary.py           # 엔코더 디코더 (아래 "엔코더 디코딩 설계")
+├── lib/                    # 보드의 /lib로 통째로 업로드 (아래 "실행 방법")
+│   ├── rotary_handler.py   # 엔코더 디코더 (아래 "엔코더 디코딩 설계")
+│   ├── diagnostics.py      # 센서 진단, 제어 모드 상수
+│   ├── state.py            # 화면 상태 인터페이스
+│   ├── dashboard_state.py  # 대시보드 화면 상태
+│   └── logo.py             # 부팅 로고
+├── tests/                  # PC 테스트 (아래 "PC 테스트")
+│   ├── harness.py          # main.py를 가짜 하드웨어로 실행
+│   ├── mocks/              # 가짜 machine, dht, ssd1306, micropython
+│   ├── test_diagnostics.py
+│   └── test_main.py
 ├── .gitignore              # typings/
 ├── .vscode/
 │   ├── tasks.json          # Ctrl/Cmd+Shift+B로 업로드+실행
@@ -103,13 +112,25 @@ mushroom-monitor/
 1. 명령 팔레트 → `Wokwi: Start Simulator` → `esp32` 선택
 2. 다른 터미널에서:
    ```bash
-   python -m mpremote connect port:rfc2217://localhost:4000 mip install ssd1306 + fs mkdir :lib + fs cp lib/rotary.py :lib/rotary.py + run main.py
+   python -m mpremote connect port:rfc2217://localhost:4000 mip install ssd1306 + fs cp -r lib : + run main.py
    ```
+
+   - `fs cp -r lib :`는 로컬 `lib/` 폴더 전체를 보드의 `/lib`로 복사함 (`mip install`이 이미 만든 `/lib`가 있어도 그 안에 덧붙임). `lib/`에 파일을 추가해도 명령을 고칠 필요 없음
 
 - 주의: 시뮬레이터 탭이 화면에 보여야 함(가려지면 일시정지 → `could not enter raw repl` 타임아웃)
 - 시뮬레이터 파일 시스템은 재시작 시 초기화됨 → 매번 다시 업로드
 - Wokwi 시리얼 콘솔에 `raw REPL; CTRL-B to exit`, `>R�`, `ENOENT` 같은 출력이 보이는 건 **정상**. mpremote의 raw REPL 제어 바이트와 `mip install`이 빈 파일 시스템을 확인하는 과정이 그대로 찍히는 것. 실제 성공/실패는 mpremote를 실행한 터미널 쪽에서 판단
 - OLED가 필요 없는 테스트에서는 `mip install ssd1306 +`를 빼면 콘솔이 깔끔해짐
+
+### PC 테스트 (Wokwi 없이)
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+- `tests/mocks/`의 가짜 `machine`·`dht`·`ssd1306`으로 `main.py` 전체를 PC에서 돌림. 표준 라이브러리 `unittest`만 사용
+- `test_diagnostics.py`: `SensorDiagnoser` 시나리오, `test_main.py`: `FRS.md` v0.2a 요구사항 (각 테스트 설명에 요구사항 ID)
+- 입력 층·화면 전환은 아직 없어서 엔코더·버튼·프로파일 선택 관련 인수 기준(1~4, 6~8, 11)은 테스트 범위 밖. 만들면 테스트도 추가
 
 ### 핀 배정 (diagram.json ↔ main.py 반드시 일치)
 
